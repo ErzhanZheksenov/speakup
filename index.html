@@ -31,6 +31,7 @@
   body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
   button{min-height:46px;touch-action:manipulation}
   input{font-size:16px}
+  select{font:inherit;font-size:16px;max-width:100%;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text)}
   @media (max-width:520px){
     nav{display:grid;grid-template-columns:repeat(6,1fr)}
     nav button{grid-column:span 2;padding:8px 4px;font-size:14px}
@@ -45,6 +46,7 @@
   <div class="muted" id="stats"></div>
   <nav id="nav"></nav>
   <div class="card" id="view"></div>
+  <p id="voiceBox" class="muted" hidden>Голос озвучки: <select id="voice"></select></p>
 </main>
 <script>
 const WORDS = [
@@ -165,11 +167,88 @@ function el(tag, text, cls){ const e = document.createElement(tag); if (text) e.
 function btn(text, onclick, cls){ const b = el("button", text, cls); b.onclick = onclick; return b; }
 function row(...items){ const r = el("div","","row"); r.append(...items); return r; }
 function show(...items){ $("view").replaceChildren(...items); }
+const HELP = "Откройте ссылку в Safari (iPhone) или Chrome (Android), не внутри WhatsApp или Telegram, и прибавьте громкость.";
+function notice(text){
+  let n = $("notice");
+  if (!n){ n = el("p","","bad"); n.id = "notice"; $("view").after(n); }
+  n.textContent = text;
+}
+// iPhone: «playback» даёт звук даже в беззвучном режиме, для микрофона нужен другой режим
+function audioMode(type){ try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} }
+let utterance; // ссылка хранится, иначе часть браузеров обрывает речь
+// Мужские голоса по убыванию живости: Edge (Natural), iPhone/Mac, Windows
+const MALE = ["andrew","brian","guy","christopher","eric","roger","steffan","ryan","evan","nathan","aaron","tom","alex","daniel","arthur","gordon","david","mark"];
+const enVoices = () => (window.speechSynthesis?.getVoices() || []).filter(v => /^en/i.test(v.lang));
+const maleRank = v => {
+  const words = v.name.toLowerCase().match(/[a-z]+/g) || [];
+  const i = MALE.findIndex(n => words.includes(n));
+  if (i < 0) return 999;
+  return i + (/natural|premium|enhanced|улучш/i.test(v.name) ? 0 : 100) + (/en[-_]US/i.test(v.lang) ? 0 : 30);
+};
+function pickVoice(){
+  const list = enVoices();
+  return list.find(v => v.voiceURI === state.voice)
+    || list.filter(v => maleRank(v) < 999).sort((a,b) => maleRank(a) - maleRank(b))[0]
+    || list.find(v => /en[-_]US/i.test(v.lang)) || list[0];
+}
+function fillVoices(){
+  const select = $("voice"), list = enVoices().sort((a,b) => maleRank(a) - maleRank(b));
+  $("voiceBox").hidden = !list.length;
+  select.replaceChildren(...list.map(v => new Option(`${v.name} (${v.lang})`, v.voiceURI)));
+  if (list.length) select.value = pickVoice().voiceURI;
+}
 function say(text, rate=0.9){
-  if (!window.speechSynthesis) return alert("Этот браузер не умеет озвучивать текст.");
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = rate;
-  speechSynthesis.speak(u);
+  const synth = window.speechSynthesis;
+  if (!synth) return notice("Этот браузер не умеет озвучивать текст. " + HELP);
+  audioMode("playback");
+  if (synth.speaking || synth.pending) synth.cancel();
+  synth.resume();
+  const u = utterance = new SpeechSynthesisUtterance(text);
+  u.lang = "en-US"; u.rate = rate;
+  const voice = pickVoice();
+  if (voice){ u.voice = voice; u.lang = voice.lang; }
+  const timer = setTimeout(() => notice("Звук не запустился. " + HELP), 4000);
+  u.onstart = () => { clearTimeout(timer); $("notice")?.remove(); };
+  u.onend = () => clearTimeout(timer);
+  u.onerror = e => {
+    clearTimeout(timer);
+    if (e.error !== "canceled" && e.error !== "interrupted") notice(`Ошибка звука (${e.error}). ${HELP}`);
+  };
+  synth.speak(u);
+}
+
+// Запись своего голоса: работает и там, где нет распознавания речи
+function recorder(){
+  const box = el("div");
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return box;
+  const player = el("audio"); player.controls = true; player.hidden = true;
+  let rec;
+  const b = btn("⏺ Записать себя", async () => {
+    if (rec?.state === "recording") return rec.stop();
+    b.disabled = true;
+    try {
+      audioMode("play-and-record");
+      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      const chunks = [];
+      rec = new MediaRecorder(stream);
+      rec.ondataavailable = e => chunks.push(e.data);
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        audioMode("playback");
+        player.src = URL.createObjectURL(new Blob(chunks, {type: rec.mimeType}));
+        player.hidden = false; b.textContent = "⏺ Записать ещё раз";
+      };
+      rec.start(); b.textContent = "⏹ Остановить";
+      // не оставляем микрофон включённым, если ушли с экрана
+      const watch = setInterval(() => {
+        if (rec.state !== "recording") return clearInterval(watch);
+        if (!b.isConnected) rec.stop();
+      }, 500);
+    } catch { notice("Нет доступа к микрофону. Разрешите его для этого сайта в настройках браузера."); }
+    b.disabled = false;
+  });
+  box.append(row(b), row(player));
+  return box;
 }
 function answer(ok){ state.total++; if (ok) state.right++; activity(); }
 
@@ -229,6 +308,7 @@ function speaking(){
   const result = el("p","","muted");
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   const mic = btn("🎤 Сказать", () => {
+    window.speechSynthesis?.cancel(); audioMode("play-and-record");
     const r = new Rec(); r.lang = "en-US";
     result.className = "muted"; result.textContent = "Слушаю…";
     mic.disabled = true;
@@ -241,24 +321,26 @@ function speaking(){
       result.className = score >= 80 ? "ok" : "bad";
       result.textContent = `Распознано: «${heard}» — совпадение ${score}%`;
     };
-    r.onerror = () => result.textContent = "Микрофон недоступен. Разрешите доступ или повторяйте вслух без проверки.";
+    r.onerror = e => result.textContent = `Проверка речи не сработала (${e.error}). Нажмите «Записать себя» и сравните с диктором.`;
     r.onend = () => { mic.disabled = false; if (result.textContent === "Слушаю…") result.textContent = "Ничего не услышал, попробуйте ещё раз."; };
     r.start();
   });
   if (!Rec){ mic.disabled = true; result.textContent = "Проверка речи работает в Chrome и Edge. Здесь просто повторяйте за диктором."; }
   show(el("div","Послушайте и повторите вслух","muted"), el("div",en,"big"), el("p",ru,"muted"),
-    row(btn("🔊 Слушать", () => say(en), "primary"), mic), result, row(btn("Дальше →", speaking)));
+    row(btn("🔊 Слушать", () => say(en), "primary"), mic), result, recorder(), row(btn("Дальше →", speaking)));
 }
 
 const MODES = [["Карточки",cards],["Тест",quiz],["Аудирование",listening],["Говорение",speaking],["Словарь",dictionary]];
 MODES.forEach(([name,fn], i) => {
   const b = btn(name, () => {
     [...$("nav").children].forEach(c => c.classList.toggle("active", c === b));
-    window.speechSynthesis?.cancel(); fn();
+    window.speechSynthesis?.cancel(); $("notice")?.remove(); fn();
   });
   $("nav").append(b);
 });
 stats(); $("nav").firstChild.click();
+$("voice").onchange = e => { state.voice = e.target.value; save(); say("Hi there! Let's practise English together."); };
+window.speechSynthesis?.addEventListener("voiceschanged", fillVoices); fillVoices();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
 </script>
 </body>
