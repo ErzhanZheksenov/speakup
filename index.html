@@ -46,7 +46,8 @@
   <div class="muted" id="stats"></div>
   <nav id="nav"></nav>
   <div class="card" id="view"></div>
-  <p id="voiceBox" class="muted" hidden>Голос озвучки: <select id="voice"></select></p>
+  <p class="muted">Голос озвучки: <select id="voice"></select></p>
+  <p class="muted"><small>Голоса созданы в Piper. «Райан» обучен на наборе RyanSpeech (CC BY-NC-SA 4.0, только некоммерческое использование).</small></p>
 </main>
 <script>
 const WORDS = [
@@ -191,13 +192,28 @@ function pickVoice(){
     || list.filter(v => maleRank(v) < 999).sort((a,b) => maleRank(a) - maleRank(b))[0]
     || list.find(v => /en[-_]US/i.test(v.lang)) || list[0];
 }
-function fillVoices(){
-  const select = $("voice"), list = enVoices().sort((a,b) => maleRank(a) - maleRank(b));
-  $("voiceBox").hidden = !list.length;
-  select.replaceChildren(...list.map(v => new Option(`${v.name} (${v.lang})`, v.voiceURI)));
-  if (list.length) select.value = pickVoice().voiceURI;
+// Три записанных мужских голоса; голос телефона читает только то, чего нет в записях
+const VOICES = {joe:"Джо", john:"Джон", ryan:"Райан"};
+if (!Object.hasOwn(VOICES, state.voice)) state.voice = "joe";
+const packs = {}, player = new Audio();
+function loadPack(id){
+  return packs[id] ||= getJSON(`voice-${id}.json`)
+    .then(clips => packs[id].clips = clips)
+    .catch(() => { delete packs[id]; });
 }
 function say(text, rate=0.9){
+  window.speechSynthesis?.cancel();
+  player.pause();
+  const clip = packs[state.voice]?.clips?.[text];
+  if (!clip){ loadPack(state.voice); return deviceSay(text, rate); }
+  audioMode("playback");
+  player.src = "data:audio/wav;base64," + clip;
+  player.defaultPlaybackRate = player.playbackRate = rate < 0.8 ? 0.7 : 1;
+  player.play().then(() => $("notice")?.remove(), e => {
+    if (e.name !== "AbortError") notice("Звук не запустился. Нажмите «Слушать» ещё раз. " + HELP);
+  });
+}
+function deviceSay(text, rate){
   const synth = window.speechSynthesis;
   if (!synth) return notice("Этот браузер не умеет озвучивать текст. " + HELP);
   audioMode("playback");
@@ -308,7 +324,7 @@ function speaking(){
   const result = el("p","","muted");
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   const mic = btn("🎤 Сказать", () => {
-    window.speechSynthesis?.cancel(); audioMode("play-and-record");
+    window.speechSynthesis?.cancel(); player.pause(); audioMode("play-and-record");
     const r = new Rec(); r.lang = "en-US";
     result.className = "muted"; result.textContent = "Слушаю…";
     mic.disabled = true;
@@ -334,13 +350,19 @@ const MODES = [["Карточки",cards],["Тест",quiz],["Аудирован
 MODES.forEach(([name,fn], i) => {
   const b = btn(name, () => {
     [...$("nav").children].forEach(c => c.classList.toggle("active", c === b));
-    window.speechSynthesis?.cancel(); $("notice")?.remove(); fn();
+    window.speechSynthesis?.cancel(); player.pause(); $("notice")?.remove(); fn();
   });
   $("nav").append(b);
 });
 stats(); $("nav").firstChild.click();
-$("voice").onchange = e => { state.voice = e.target.value; save(); say("Hi there! Let's practise English together."); };
-window.speechSynthesis?.addEventListener("voiceschanged", fillVoices); fillVoices();
+$("voice").append(...Object.entries(VOICES).map(([id,name]) => new Option(name, id)));
+$("voice").value = state.voice;
+$("voice").onchange = async e => {
+  state.voice = e.target.value; save();
+  await loadPack(state.voice);
+  say(PHRASES[9][0]);
+};
+loadPack(state.voice);
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
 </script>
 </body>
