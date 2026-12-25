@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpeakUp — английский каждый день</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="SpeakUp">
+<meta name="theme-color" content="#4f46e5">
+<style>
+  :root{--bg:#f4f5fb;--card:#fff;--text:#1c1f33;--muted:#6b7090;--accent:#4f46e5;--ok:#15803d;--bad:#b91c1c;--line:#e3e5f0}
+  @media (prefers-color-scheme:dark){:root{--bg:#12131c;--card:#1c1e2b;--text:#eceefa;--muted:#9a9fc0;--accent:#8b85ff;--ok:#4ade80;--bad:#f87171;--line:#2d3042}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+  main{max-width:640px;margin:0 auto;padding:16px}
+  h1{margin:8px 0 2px;font-size:26px}
+  .muted{color:var(--muted)}
+  nav{display:flex;gap:6px;margin:16px 0;flex-wrap:wrap}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--text);padding:10px 14px;border-radius:10px}
+  button:hover{border-color:var(--accent)}
+  button.active,button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;text-align:center}
+  .big{font-size:30px;font-weight:600;margin:12px 0}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .options{display:grid;gap:8px;margin-top:16px}
+  button.right{border-color:var(--ok);color:var(--ok);font-weight:600}
+  button.wrong{border-color:var(--bad);color:var(--bad)}
+  input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);margin-top:12px}
+  .ok{color:var(--ok)} .bad{color:var(--bad)}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  button{min-height:46px;touch-action:manipulation}
+  input{font-size:16px}
+  @media (max-width:520px){
+    nav{display:grid;grid-template-columns:repeat(6,1fr)}
+    nav button{grid-column:span 2;padding:8px 4px;font-size:14px}
+    nav button:nth-child(n+4){grid-column:span 3}
+    .card{padding:18px 14px}
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>SpeakUp</h1>
+  <div class="muted" id="stats"></div>
+  <nav id="nav"></nav>
+  <div class="card" id="view"></div>
+</main>
+<script>
+const WORDS = [
+  ["to improve","улучшать","I want to improve my English."],
+  ["to borrow","брать взаймы","Can I borrow your pen?"],
+  ["to lend","давать взаймы","Could you lend me some money?"],
+  ["to arrive","прибывать","The train arrives at six."],
+  ["to decide","решать","We need to decide today."],
+  ["to remember","помнить","I remember your name."],
+  ["to forget","забывать","Don't forget your keys."],
+  ["to explain","объяснять","Please explain this rule."],
+  ["journey","поездка","It was a long journey."],
+  ["weather","погода","The weather is nice today."],
+  ["neighbour","сосед","My neighbour is very kind."],
+  ["schedule","расписание","What is your schedule?"],
+  ["advice","совет","Can you give me some advice?"],
+  ["busy","занятой","I am busy right now."],
+  ["expensive","дорогой","This phone is too expensive."],
+  ["cheap","дешёвый","The tickets were cheap."],
+  ["tired","уставший","I feel tired after work."],
+  ["already","уже","I have already eaten."],
+  ["usually","обычно","I usually get up at seven."],
+  ["together","вместе","Let's study together."]
+];
+const PHRASES = [
+  ["How are you doing?","Как дела?"],
+  ["Could you repeat that, please?","Не могли бы вы повторить?"],
+  ["I didn't catch that.","Я не расслышал(а)."],
+  ["What do you do for a living?","Кем вы работаете?"],
+  ["I'm looking forward to it.","Жду с нетерпением."],
+  ["It depends on the situation.","Зависит от ситуации."],
+  ["How much does it cost?","Сколько это стоит?"],
+  ["Can you help me, please?","Помогите мне, пожалуйста."],
+  ["I'm not sure about that.","Я в этом не уверен(а)."],
+  ["Nice to meet you.","Приятно познакомиться."]
+];
+
+// Интервальное повторение: чем выше «коробка», тем реже показываем слово
+const DAY = 864e5, INTERVALS = [0,1,2,4,8,16];
+const today = () => new Date().toLocaleDateString("sv");
+let state = {boxes:{}, streak:0, last:"", right:0, total:0};
+try { Object.assign(state, JSON.parse(localStorage.getItem("speakup")) || {}); } catch {}
+const save = () => { try { localStorage.setItem("speakup", JSON.stringify(state)); } catch {} };
+state.custom ||= [];
+WORDS.push(...state.custom);
+
+// Онлайн-словарь: значения и примеры — dictionaryapi.dev, перевод — MyMemory
+async function getJSON(url){
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function lookup(word){
+  const q = encodeURIComponent(word);
+  const [dict, tr] = await Promise.allSettled([
+    getJSON("https://api.dictionaryapi.dev/api/v2/entries/en/" + q),
+    getJSON("https://api.mymemory.translated.net/get?langpair=en|ru&q=" + q)
+  ]);
+  const entry = dict.value?.[0];
+  const defs = entry?.meanings.flatMap(m => m.definitions) || [];
+  const ru = tr.value?.responseStatus == 200 ? tr.value.responseData.translatedText.toLowerCase() : "";
+  return {
+    ru: ru === word.toLowerCase() ? "" : ru,
+    ipa: entry?.phonetic || entry?.phonetics.find(p => p.text)?.text || "",
+    def: defs[0]?.definition || "",
+    ex: defs.find(d => d.example)?.example || ""
+  };
+}
+
+function dictionary(){
+  const input = el("input");
+  input.placeholder = "Любое английское слово";
+  input.autocapitalize = "none";
+  const out = el("div");
+  let request = 0;
+  const find = async () => {
+    const word = input.value.trim().toLowerCase();
+    if (!word) return;
+    const id = ++request;
+    out.replaceChildren(el("p","Ищу в интернете…","muted"));
+    const r = await lookup(word);
+    if (id !== request) return;
+    if (!r.ru && !r.def) return out.replaceChildren(el("p","Ничего не найдено. Проверьте слово и интернет.","bad"));
+    const add = btn("➕ В мои карточки", () => {
+      const item = [word, r.ru || r.def, r.ex];
+      WORDS.push(item); state.custom.push(item); save(); stats();
+      add.textContent = "✓ Добавлено"; add.disabled = true;
+    }, "primary");
+    if (WORDS.some(w => w[0] === word)){ add.textContent = "✓ Уже в карточках"; add.disabled = true; }
+    out.replaceChildren(el("div",word,"big"), el("p",r.ipa,"muted"), el("div",r.ru,"big"),
+      el("p",r.def), el("p",r.ex,"muted"), row(btn("🔊 Слушать", () => say(word)), add));
+  };
+  input.onkeydown = e => { if (e.key === "Enter") find(); };
+  show(el("div","Словарь из интернета","muted"), input, row(btn("Найти", find, "primary")), out);
+}
+
+function activity(){
+  const d = today();
+  if (state.last !== d){
+    const y = new Date(); y.setDate(y.getDate()-1);
+    state.streak = state.last === y.toLocaleDateString("sv") ? state.streak+1 : 1;
+    state.last = d;
+  }
+  save(); stats();
+}
+function stats(){
+  const learned = Object.values(state.boxes).filter(b => b.n >= 3).length;
+  const y = new Date(); y.setDate(y.getDate()-1);
+  const streak = [today(), y.toLocaleDateString("sv")].includes(state.last) ? state.streak : 0;
+  const pct = state.total ? Math.round(state.right/state.total*100) : 0;
+  $("stats").textContent = `🔥 Дней подряд: ${streak} · Выучено: ${learned}/${WORDS.length} · Точность: ${pct}%`;
+}
+
+const $ = id => document.getElementById(id);
+const rand = a => a[Math.floor(Math.random()*a.length)];
+const shuffle = a => a.map(v => [Math.random(),v]).sort((x,y) => x[0]-y[0]).map(x => x[1]);
+function el(tag, text, cls){ const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; }
+function btn(text, onclick, cls){ const b = el("button", text, cls); b.onclick = onclick; return b; }
+function row(...items){ const r = el("div","","row"); r.append(...items); return r; }
+function show(...items){ $("view").replaceChildren(...items); }
+function say(text, rate=0.9){
+  if (!window.speechSynthesis) return alert("Этот браузер не умеет озвучивать текст.");
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = rate;
+  speechSynthesis.speak(u);
+}
+function answer(ok){ state.total++; if (ok) state.right++; activity(); }
+
+function cards(){
+  const due = WORDS.filter(w => !state.boxes[w[0]] || state.boxes[w[0]].due <= Date.now());
+  if (!due.length) return show(el("div","Отлично! На сегодня всё 🎉","big"), el("p","Возвращайтесь завтра или пройдите тест.","muted"));
+  const w = rand(due), [en,ru,ex] = w;
+  const grade = known => {
+    const n = known ? Math.min((state.boxes[en]?.n || 0)+1, 5) : 0;
+    state.boxes[en] = {n, due: Date.now() + INTERVALS[n]*DAY};
+    activity(); cards();
+  };
+  const flip = btn("Показать перевод", () => {
+    flip.replaceWith(el("div",ru,"big"), el("p",ex,"muted"),
+      row(btn("Не знал(а)", () => grade(false)), btn("Знал(а)", () => grade(true), "primary")));
+  }, "primary");
+  show(el("div",`Осталось на сегодня: ${due.length}`,"muted"), el("div",en,"big"),
+    row(btn("🔊 Слушать", () => say(en.replace(/^to /,"")+". "+ex))), row(flip));
+}
+
+function quiz(){
+  const w = rand(WORDS);
+  const opts = shuffle([w, ...shuffle(WORDS.filter(x => x !== w)).slice(0,3)]);
+  const box = el("div","","options");
+  let done = false;
+  opts.forEach(o => box.append(btn(o[0], e => {
+    if (done) return; done = true;
+    answer(o === w);
+    if (o !== w) e.target.classList.add("wrong");
+    [...box.children][opts.indexOf(w)].classList.add("right");
+    $("view").append(row(btn("Дальше →", quiz, "primary")));
+  })));
+  show(el("div","Как это по-английски?","muted"), el("div",w[1],"big"), box);
+}
+
+function listening(){
+  const [en,ru] = rand(PHRASES);
+  const input = el("input"); input.placeholder = "Напишите, что услышали";
+  const result = el("p");
+  const norm = s => s.toLowerCase().replace(/[’`]/g,"'").replace(/[^a-z' ]/g,"").replace(/\s+/g," ").trim();
+  let done = false;
+  const check = () => {
+    if (done || !input.value.trim()) return; done = true;
+    const ok = norm(input.value) === norm(en);
+    answer(ok);
+    result.className = ok ? "ok" : "bad";
+    result.textContent = (ok ? "Верно! " : "Правильно: ") + en + " — " + ru;
+  };
+  input.onkeydown = e => { if (e.key === "Enter") check(); };
+  show(el("div","Послушайте и запишите фразу","muted"),
+    row(btn("🔊 Обычно", () => say(en), "primary"), btn("🐢 Медленно", () => say(en,0.6))),
+    input, result, row(btn("Проверить", check), btn("Дальше →", listening)));
+}
+
+function speaking(){
+  const [en,ru] = rand(PHRASES);
+  const result = el("p","","muted");
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = btn("🎤 Сказать", () => {
+    const r = new Rec(); r.lang = "en-US";
+    result.className = "muted"; result.textContent = "Слушаю…";
+    mic.disabled = true;
+    r.onresult = e => {
+      const heard = e.results[0][0].transcript;
+      const clean = s => s.toLowerCase().match(/[a-z]+/g) || [];
+      const got = clean(heard), need = clean(en);
+      const score = Math.round(need.filter(x => got.includes(x)).length / need.length * 100);
+      answer(score >= 80);
+      result.className = score >= 80 ? "ok" : "bad";
+      result.textContent = `Распознано: «${heard}» — совпадение ${score}%`;
+    };
+    r.onerror = () => result.textContent = "Микрофон недоступен. Разрешите доступ или повторяйте вслух без проверки.";
+    r.onend = () => { mic.disabled = false; if (result.textContent === "Слушаю…") result.textContent = "Ничего не услышал, попробуйте ещё раз."; };
+    r.start();
+  });
+  if (!Rec){ mic.disabled = true; result.textContent = "Проверка речи работает в Chrome и Edge. Здесь просто повторяйте за диктором."; }
+  show(el("div","Послушайте и повторите вслух","muted"), el("div",en,"big"), el("p",ru,"muted"),
+    row(btn("🔊 Слушать", () => say(en), "primary"), mic), result, row(btn("Дальше →", speaking)));
+}
+
+const MODES = [["Карточки",cards],["Тест",quiz],["Аудирование",listening],["Говорение",speaking],["Словарь",dictionary]];
+MODES.forEach(([name,fn], i) => {
+  const b = btn(name, () => {
+    [...$("nav").children].forEach(c => c.classList.toggle("active", c === b));
+    window.speechSynthesis?.cancel(); fn();
+  });
+  $("nav").append(b);
+});
+stats(); $("nav").firstChild.click();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
