@@ -35,7 +35,6 @@
   @media (max-width:520px){
     nav{display:grid;grid-template-columns:repeat(6,1fr)}
     nav button{grid-column:span 2;padding:8px 4px;font-size:14px}
-    nav button:nth-child(n+4){grid-column:span 3}
     .card{padding:18px 14px}
   }
 </style>
@@ -46,7 +45,7 @@
   <div class="muted" id="stats"></div>
   <nav id="nav"></nav>
   <div class="card" id="view"></div>
-  <p class="muted">Голос озвучки: <select id="voice"></select></p>
+  <p class="muted">Голос озвучки: <select id="voice"></select><br><small>Темы и диалоги озвучены голосом Джона.</small></p>
   <p class="muted"><small>Голоса созданы в Piper. «Райан» обучен на наборе RyanSpeech (CC BY-NC-SA 4.0, только некоммерческое использование).</small></p>
 </main>
 <script>
@@ -85,6 +84,46 @@ const PHRASES = [
   ["Nice to meet you.","Приятно познакомиться."]
 ];
 
+const TOPICS = {
+food:["Еда",[
+["bread","хлеб","I buy fresh bread every morning."],["milk","молоко","There is no milk in the fridge."],["meat","мясо","He doesn't eat meat."],["vegetables","овощи","Vegetables are good for you."],["fruit","фрукты","She eats fruit for breakfast."],["meal","приём пищи","Dinner is my favourite meal."],["to cook","готовить","I like to cook at home."],["to taste","пробовать на вкус","Would you like to taste the soup?"],["delicious","очень вкусный","This cake is delicious."],["hungry","голодный","Are you hungry?"],["thirsty","испытывающий жажду","I'm very thirsty."],["menu","меню","Can I see the menu?"],["bill","счёт","Could we have the bill, please?"],["waiter","официант","The waiter was very polite."],["spicy","острый","This sauce is too spicy."],["sweet","сладкий","I don't like sweet drinks."],["salt","соль","Pass me the salt, please."],["to order","заказывать","Are you ready to order?"],["breakfast","завтрак","What did you have for breakfast?"],["recipe","рецепт","My mother gave me this recipe."]]],
+travel:["Поездки",[
+["ticket","билет","I need a return ticket."],["passport","паспорт","Don't forget your passport."],["luggage","багаж","Where can I leave my luggage?"],["flight","рейс","Our flight was delayed."],["to book","бронировать","I want to book a room."],["to depart","отправляться","The bus departs at noon."],["platform","платформа","The train leaves from platform two."],["delay","задержка","There is a short delay."],["abroad","за границей","She has never been abroad."],["map","карта","Let's look at the map."],["to get lost","заблудиться","It is easy to get lost here."],["straight","прямо","Go straight and turn left."],["corner","угол","The bank is on the corner."],["far","далеко","Is the airport far from here?"],["near","рядом","There is a shop near the hotel."],["reservation","бронь","I have a reservation."],["gate","выход на посадку","Your gate is number ten."],["to pack","упаковывать","I have to pack my bag."],["sightseeing","осмотр достопримечательностей","We went sightseeing yesterday."],["currency","валюта","What currency do you use?"]]],
+work:["Работа",[
+["meeting","совещание","The meeting starts at nine."],["deadline","крайний срок","The deadline is on Friday."],["report","отчёт","I have to write a report."],["to apply","подавать заявку","I want to apply for this job."],["salary","зарплата","The salary is quite good."],["colleague","коллега","My colleague helped me."],["boss","начальник","My boss is away today."],["experience","опыт","Do you have any experience?"],["skill","навык","Typing is a useful skill."],["to hire","нанимать","They want to hire two people."],["to manage","руководить","She manages a small team."],["task","задача","This task is easy."],["to attach","прикреплять","Please attach the file."],["department","отдел","Which department do you work in?"],["document","документ","Please sign this document."],["holiday","отпуск","I am on holiday next week."],["to resign","увольняться","He decided to resign."],["interview","собеседование","I have an interview tomorrow."],["responsible","ответственный","I am responsible for this project."],["to postpone","переносить","We had to postpone the meeting."]]],
+study:["Учёба",[
+["lesson","урок","The lesson was interesting."],["homework","домашнее задание","I have a lot of homework."],["exam","экзамен","I passed the exam."],["to pass","сдать экзамен","I hope to pass this test."],["to fail","провалить","Nobody wants to fail."],["subject","предмет","What is your favourite subject?"],["knowledge","знания","Knowledge is power."],["to practise","практиковаться","You should practise every day."],["mistake","ошибка","Everyone makes a mistake sometimes."],["to repeat","повторять","Please repeat after me."],["meaning","значение","What is the meaning of this word?"],["sentence","предложение","Write one sentence."],["to translate","переводить","Can you translate this for me?"],["dictionary","словарь","Look it up in a dictionary."],["pronunciation","произношение","Your pronunciation is getting better."],["to understand","понимать","I don't understand this question."],["difficult","трудный","English grammar is not so difficult."],["easy","лёгкий","The first task was easy."],["library","библиотека","I study in the library."],["to research","исследовать","We need to research this topic."]]],
+daily:["Каждый день",[
+["to wake up","просыпаться","I wake up at six."],["to get dressed","одеваться","Hurry up and get dressed."],["to clean","убирать","I clean my room on Sundays."],["to wash","мыть","Wash your hands before lunch."],["to buy","покупать","I need to buy some soap."],["to pay","платить","Can I pay by card?"],["money","деньги","I don't have much money."],["price","цена","The price is too high."],["family","семья","My family is very big."],["friend","друг","He is my best friend."],["health","здоровье","Health is more important than money."],["headache","головная боль","I have a terrible headache."],["to rest","отдыхать","You need to rest."],["to call","звонить","I will call you later."],["message","сообщение","Did you get my message?"],["key","ключ","I can't find my key."],["window","окно","Please open the window."],["early","рано","We left early."],["late","поздно","Sorry, I am late."],["free time","свободное время","What do you do in your free time?"]]]
+};
+// В каждой строке: реплика собеседника, перевод, верный ответ, два неверных
+const DIALOGS = [
+{title:"☕ В кафе", steps:[
+["Hello! What can I get you?","Здравствуйте! Что вам принести?","I'd like a cup of coffee, please.","I am twenty years old.","The train leaves at six."],
+["Would you like anything to eat?","Хотите что-нибудь поесть?","Yes, a cheese sandwich, please.","Yes, I can swim.","No, it was yesterday."],
+["For here or to take away?","Здесь или с собой?","To take away, please.","To the airport, please.","For two years."],
+["That's five dollars, please.","С вас пять долларов.","Here you are. Can I pay by card?","You are welcome to my house.","I have five brothers."],
+["Sure. Have a nice day!","Конечно. Хорошего дня!","Thank you, you too!","Yes, I am nice.","It is Monday."]]},
+{title:"✈️ В аэропорту", steps:[
+["Good morning. May I see your passport?","Доброе утро. Можно ваш паспорт?","Sure, here it is.","I like passports.","It is a good morning for me yesterday."],
+["Where are you flying today?","Куда вы сегодня летите?","I'm flying to London.","I'm flying very well.","I was born in summer."],
+["Do you have any luggage to check in?","Есть багаж для сдачи?","Yes, just one suitcase.","Yes, I checked my homework.","No, I am not hungry."],
+["Would you like a window or an aisle seat?","Место у окна или у прохода?","A window seat, please.","Open the window, please.","I have a big house."],
+["Your gate is number seven. Boarding starts at ten.","Ваш выход номер семь. Посадка в десять.","Thank you. Where is gate seven?","I am seven years old.","No, I don't board."]]},
+{title:"💼 На собеседовании", steps:[
+["Please tell me about yourself.","Расскажите о себе.","I've worked as a manager for three years.","You are very tall.","It costs ten dollars."],
+["Why do you want this job?","Почему вы хотите эту работу?","I want to develop my skills.","Because it is raining.","I want a cup of tea."],
+["What are your strengths?","Ваши сильные стороны?","I'm responsible and I learn quickly.","I am strong coffee.","My strength is Tuesday."],
+["When can you start?","Когда можете приступить?","I can start next Monday.","I started the car.","At the corner."],
+["Do you have any questions?","У вас есть вопросы?","Yes, what are the working hours?","No, I don't have any answers.","Yes, I am a question."]]},
+{title:"🏨 В гостинице", steps:[
+["Welcome! Do you have a reservation?","Добро пожаловать! У вас есть бронь?","Yes, I booked a room for two nights.","Yes, I read a book.","No, thank you, I'm full."],
+["Could you spell your last name, please?","Назовите фамилию по буквам.","Of course. I'll write it down for you.","I can't spell the hotel.","My last day was good."],
+["Here is your key. Your room is on the third floor.","Вот ключ. Номер на третьем этаже.","Thank you. Is there a lift?","The floor is clean, I am three.","I will key you later."],
+["Yes, it's on your left. Breakfast is from seven to ten.","Да, слева. Завтрак с семи до десяти.","Great. Where is breakfast served?","I break fast cars.","From London to Paris."],
+["In the restaurant on the ground floor.","В ресторане на первом этаже.","Perfect, thank you for your help.","Perfect, the ground is brown.","You help me to the ground."]]}
+];
+
 // Интервальное повторение: чем выше «коробка», тем реже показываем слово
 const DAY = 864e5, INTERVALS = [0,1,2,4,8,16];
 const today = () => new Date().toLocaleDateString("sv");
@@ -92,7 +131,52 @@ let state = {boxes:{}, streak:0, last:"", right:0, total:0};
 try { Object.assign(state, JSON.parse(localStorage.getItem("speakup")) || {}); } catch {}
 const save = () => { try { localStorage.setItem("speakup", JSON.stringify(state)); } catch {} };
 state.custom ||= [];
-WORDS.push(...state.custom);
+// Четвёртое поле — тема слова; у своих слов из словаря это «my»
+WORDS.forEach(w => w[3] = "basic");
+state.custom.forEach(w => w[3] = "my");
+for (const [key,[,list]] of Object.entries(TOPICS))
+  WORDS.push(...list.filter(w => !WORDS.some(x => x[0] === w[0])).map(w => [...w, key]));
+WORDS.push(...state.custom.filter(w => !WORDS.some(x => x[0] === w[0])));
+
+const TOPIC_NAMES = {all:"Все темы", basic:"Основные", ...Object.fromEntries(Object.entries(TOPICS).map(([k,v]) => [k,v[0]])), my:"Мои слова"};
+if (!Object.hasOwn(TOPIC_NAMES, state.topic)) state.topic = "all";
+const pool = () => WORDS.filter(w => state.topic === "all" || w[3] === state.topic);
+function topicSelect(redraw){
+  const s = el("select");
+  s.append(...Object.entries(TOPIC_NAMES).map(([id,name]) => new Option(name, id)));
+  s.value = state.topic;
+  s.onchange = () => { state.topic = s.value; save(); redraw(); };
+  return s;
+}
+
+function dialogs(){
+  show(el("div","Выберите ситуацию","muted"), ...DIALOGS.map(d => {
+    const r = row(btn(d.title, () => talk(d, 0, 0)));
+    return r;
+  }));
+}
+function talk(d, i, score){
+  loadExtra("dialogs");
+  if (i === d.steps.length) return show(el("div","Диалог пройден 🎉","big"),
+    el("p",`Верно с первой попытки: ${score} из ${d.steps.length}`,"muted"),
+    row(btn("Ещё раз", () => talk(d,0,0)), btn("Другой диалог", dialogs, "primary")));
+  const [line,ru,right,...wrong] = d.steps[i];
+  const box = el("div","","options");
+  let firstTry = true;
+  shuffle([right,...wrong]).forEach(text => box.append(btn(text, e => {
+    if (box.dataset.done) return;
+    if (text !== right){
+      if (firstTry) answer(false);
+      firstTry = false; e.target.classList.add("wrong"); return;
+    }
+    box.dataset.done = 1;
+    if (firstTry) answer(true);
+    e.target.classList.add("right"); say(right);
+    $("view").append(row(btn("Дальше →", () => talk(d, i+1, score + (firstTry ? 1 : 0)), "primary")));
+  })));
+  show(el("div",`${d.title} · ${i+1} из ${d.steps.length}`,"muted"), el("div",line,"big"), el("p",ru,"muted"),
+    row(btn("🔊 Слушать", () => say(line))), el("p","Что вы ответите?","muted"), box);
+}
 
 // Онлайн-словарь: значения и примеры — dictionaryapi.dev, перевод — MyMemory
 async function getJSON(url){
@@ -201,10 +285,18 @@ function loadPack(id){
     .then(clips => packs[id].clips = clips)
     .catch(() => { delete packs[id]; });
 }
+// Темы и диалоги записаны только голосом Джона, грузятся по мере надобности
+const extra = {}, extraLoading = {};
+function loadExtra(key){
+  if (key !== "dialogs" && !Object.hasOwn(TOPICS, key)) return;
+  return extraLoading[key] ||= getJSON(`voice-john-${key}.json`)
+    .then(clips => { Object.assign(extra, clips); })
+    .catch(() => { delete extraLoading[key]; });
+}
 function say(text, rate=0.9){
   window.speechSynthesis?.cancel();
   player.pause();
-  const clip = packs[state.voice]?.clips?.[text];
+  const clip = packs[state.voice]?.clips?.[text] || extra[text];
   if (!clip){ loadPack(state.voice); return deviceSay(text, rate); }
   audioMode("playback");
   player.src = "data:audio/wav;base64," + clip;
@@ -269,9 +361,10 @@ function recorder(){
 function answer(ok){ state.total++; if (ok) state.right++; activity(); }
 
 function cards(){
-  const due = WORDS.filter(w => !state.boxes[w[0]] || state.boxes[w[0]].due <= Date.now());
-  if (!due.length) return show(el("div","Отлично! На сегодня всё 🎉","big"), el("p","Возвращайтесь завтра или пройдите тест.","muted"));
-  const w = rand(due), [en,ru,ex] = w;
+  const due = pool().filter(w => !state.boxes[w[0]] || state.boxes[w[0]].due <= Date.now());
+  if (!due.length) return show(topicSelect(cards), el("div", pool().length ? "Отлично! На сегодня всё 🎉" : "Здесь пока нет слов","big"), el("p","Выберите другую тему или пройдите тест.","muted"));
+  const w = rand(due), [en,ru,ex,topic] = w;
+  loadExtra(topic);
   const grade = known => {
     const n = known ? Math.min((state.boxes[en]?.n || 0)+1, 5) : 0;
     state.boxes[en] = {n, due: Date.now() + INTERVALS[n]*DAY};
@@ -281,12 +374,13 @@ function cards(){
     flip.replaceWith(el("div",ru,"big"), el("p",ex,"muted"),
       row(btn("Не знал(а)", () => grade(false)), btn("Знал(а)", () => grade(true), "primary")));
   }, "primary");
-  show(el("div",`Осталось на сегодня: ${due.length}`,"muted"), el("div",en,"big"),
+  show(topicSelect(cards), el("div",`Осталось на сегодня: ${due.length}`,"muted"), el("div",en,"big"),
     row(btn("🔊 Слушать", () => say(en.replace(/^to /,"")+". "+ex))), row(flip));
 }
 
 function quiz(){
-  const w = rand(WORDS);
+  if (!pool().length) return show(topicSelect(quiz), el("p","Здесь пока нет слов.","muted"));
+  const w = rand(pool());
   const opts = shuffle([w, ...shuffle(WORDS.filter(x => x !== w)).slice(0,3)]);
   const box = el("div","","options");
   let done = false;
@@ -297,7 +391,7 @@ function quiz(){
     [...box.children][opts.indexOf(w)].classList.add("right");
     $("view").append(row(btn("Дальше →", quiz, "primary")));
   })));
-  show(el("div","Как это по-английски?","muted"), el("div",w[1],"big"), box);
+  show(topicSelect(quiz), el("div","Как это по-английски?","muted"), el("div",w[1],"big"), box);
 }
 
 function listening(){
@@ -346,7 +440,7 @@ function speaking(){
     row(btn("🔊 Слушать", () => say(en), "primary"), mic), result, recorder(), row(btn("Дальше →", speaking)));
 }
 
-const MODES = [["Карточки",cards],["Тест",quiz],["Аудирование",listening],["Говорение",speaking],["Словарь",dictionary]];
+const MODES = [["Карточки",cards],["Тест",quiz],["Аудирование",listening],["Говорение",speaking],["Диалоги",dialogs],["Словарь",dictionary]];
 MODES.forEach(([name,fn], i) => {
   const b = btn(name, () => {
     [...$("nav").children].forEach(c => c.classList.toggle("active", c === b));
